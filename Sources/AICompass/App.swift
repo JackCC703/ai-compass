@@ -466,9 +466,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "circle.hexagongrid.fill",
-                                   accessibilityDescription: "AI Compass")
-            button.image?.isTemplate = true
+            button.image = MenuBarMark.image()
+            button.image?.accessibilityDescription = "AI Compass"
         }
         let menu = NSMenu()
         menu.addItem(withTitle: "展开 / 收起面板", action: #selector(toggleIsland), keyEquivalent: "t").target = self

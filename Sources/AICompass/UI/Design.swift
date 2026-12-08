@@ -106,6 +106,45 @@ extension View {
     }
 }
 
+// MARK: - Menu bar mark
+
+/// The app icon's four-dot cross, reduced to a template image: the menu bar
+/// tints it for light and dark desktops, so it carries no colour of its own.
+/// The dots get more air than in the icon — at 18 pt a tight cluster smears.
+enum MenuBarMark {
+    /// Built as a concrete bitmap rather than `NSImage(size:flipped:drawingHandler:)`:
+    /// a deferred-drawing image leaves the status item unable to measure itself, and
+    /// the item is laid out at the screen origin instead of in the status bar.
+    static func image(size: CGFloat = 18) -> NSImage {
+        let scale: CGFloat = 2
+        let pixels = Int(size * scale)
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                   isPlanar: false, colorSpaceName: .deviceRGB,
+                                   bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = NSSize(width: size, height: size)
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.black.setFill()
+        let arm = size * 0.29
+        let radius = size * 0.135
+        for degrees in stride(from: 0, to: 360, by: 90) {
+            let angle = CGFloat(degrees) * .pi / 180
+            let center = CGPoint(x: size / 2 + arm * cos(angle),
+                                 y: size / 2 + arm * sin(angle))
+            NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius,
+                                        width: radius * 2, height: radius * 2)).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let image = NSImage(size: NSSize(width: size, height: size))
+        image.addRepresentation(rep)
+        image.isTemplate = true
+        return image
+    }
+}
+
 // MARK: - Status dot
 
 struct StatusDot: View {
