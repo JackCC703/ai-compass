@@ -145,6 +145,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastPoint: NSPoint = .zero
     private var lastPointAt: Date = .distantPast
     private var settledSince: Date?
+    /// Set once the pointer has been inside an open panel. The island only closes
+    /// itself after a visit — opened from the status-bar menu with the pointer left
+    /// elsewhere, it has no business disappearing under the user.
+    private var expandedWasVisited = false
+    private var expandedLeftAt: Date?
 
     /// Pointer speed at or below which a hover counts as deliberate. A cursor crossing
     /// the island on its way somewhere else is doing 1000+ pt/s; one the user meant to
@@ -153,6 +158,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Only a floor: a resting pointer is already the signal, this just keeps a single
     /// lucky sample from opening the panel.
     private static let settleDwell: TimeInterval = 0.05
+    /// How long the pointer has to stay away before the panel folds back into the notch.
+    /// Short enough to feel automatic, long enough to survive a hand crossing the corner
+    /// on its way to the menu bar.
+    private static let leaveDwell: TimeInterval = 0.4
     private let hoverCooldown: TimeInterval = 0.35
 
     /// Opens the island by polling the pointer instead of listening to SwiftUI's
@@ -188,7 +197,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastPoint = point
         lastPointAt = now
 
-        guard !IslandCoordinator.shared.expanded, collapsedRect != .zero else {
+        if IslandCoordinator.shared.expanded {
+            settledSince = nil
+            pollExpanded(pointer: point, now: now)
+            return
+        }
+        expandedWasVisited = false
+        expandedLeftAt = nil
+
+        guard collapsedRect != .zero else {
             settledSince = nil
             return
         }
@@ -211,6 +228,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if now.timeIntervalSince(since) >= Self.settleDwell {
             settledSince = nil
             IslandCoordinator.shared.set(true)
+        }
+    }
+
+    /// Folds an open panel back into the notch once the pointer has visited it and left.
+    ///
+    /// The panel is a top-edge strip, so "leaving" is most often a move down into the
+    /// app behind it — exactly the gesture that used to require finding the chevron.
+    private func pollExpanded(pointer: NSPoint, now: Date) {
+        guard let panel else { return }
+        // 4pt of slack: the bottom edge is where rounding and the shadow live, and a
+        // hand aiming at the row above it should not read as a departure.
+        let inside = panel.frame.insetBy(dx: -4, dy: -4).contains(pointer)
+            // Menus the panel opens hang outside its frame; so does the settings
+            // window. Treat our own windows as part of the island so using them does
+            // not fold the panel away mid-interaction.
+            || NSApp.windows.contains { $0.isVisible && $0.frame.contains(pointer) }
+
+        if inside {
+            expandedWasVisited = true
+            expandedLeftAt = nil
+            return
+        }
+        guard expandedWasVisited else { return }
+        guard let leftAt = expandedLeftAt else {
+            expandedLeftAt = now
+            return
+        }
+        if now.timeIntervalSince(leftAt) >= Self.leaveDwell {
+            expandedLeftAt = nil
+            IslandCoordinator.shared.set(false)
         }
     }
 
