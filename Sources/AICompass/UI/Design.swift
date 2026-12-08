@@ -146,10 +146,20 @@ struct ProviderGlyph: View {
     var size: CGFloat = 15
 
     var body: some View {
-        Image(systemName: provider.glyph)
-            .font(.system(size: size * 0.72, weight: .semibold))
-            .foregroundStyle(provider.accent)
-            .frame(width: size, height: size)
+        Group {
+            switch provider {
+            // Brand marks have no SF Symbol; these two read as the wrong product.
+            case .claudeCode:
+                ClaudeMark().fill(provider.accent)
+            case .chatGPT:
+                OpenAIMark().fill(provider.accent)
+            default:
+                Image(systemName: provider.glyph)
+                    .font(.system(size: size * 0.72, weight: .semibold))
+                    .foregroundStyle(provider.accent)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }
 
