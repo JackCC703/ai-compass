@@ -27,12 +27,13 @@ final class IslandCoordinator: ObservableObject {
 
     func set(_ value: Bool) {
         guard expanded != value else { return }
-        // The AppKit frame animation is the motion the user actually sees. Matching
-        // SwiftUI to a shorter, non-springy curve keeps the content in lockstep
-        // instead of overshooting past the window edge that is still growing.
-        withAnimation(.easeOut(duration: value ? 0.16 : 0.12)) {
-            expanded = value
-        }
+        // Deliberately NOT inside `withAnimation`: that animated the layout as well, so
+        // the glass had its own 0.26s curve alongside the window's spring and trailed it
+        // by up to 30pt at the start — the window was already at the screen's top edge
+        // while the black surface was still a smaller rect centred inside it, which read
+        // as a hairline seam along the menu bar. The window frame is the motion; only the
+        // content fades, and each transition carries its own animation.
+        expanded = value
         onResize?(value)
     }
 

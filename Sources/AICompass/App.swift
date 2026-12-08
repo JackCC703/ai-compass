@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+
     // MARK: - Island
 
     private func setupIsland() {
@@ -105,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.panel = panel
         self.hosting = host
         position(expanded: false, animated: false)
+        startHoverTracking()
 
         // The expanded height depends on how many rows exist. Tasks arrive asynchronously
         // after launch, so re-fit the panel whenever the visible row count changes while
@@ -114,24 +116,257 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .debounce(for: .milliseconds(180), scheduler: RunLoop.main)
             .sink { [weak self] target in
-                guard let self, IslandCoordinator.shared.expanded, let panel = self.panel else { return }
-                // Expanding already sized the window to this value. Re-animating to
-                // the same height interrupts the opening animation with a no-op
-                // frame change, which is what made the first moment feel stuttery.
-                guard abs(panel.frame.height - target) > 0.5 else { return }
+                guard let self, IslandCoordinator.shared.expanded, self.panel != nil else { return }
+                // Compare against the height we asked for, not `panel.frame`: during the
+                // opening animation the frame is still somewhere between the two sizes,
+                // so comparing it to the target always looked like a mismatch and fired
+                // a second resize that restarted the animation mid-way.
+                guard abs(self.lastAppliedHeight - target) > 0.5 else { return }
                 self.resize(expanded: true)
             }
             .store(in: &cancellables)
 
         if CommandLine.arguments.contains("--expanded") {
-            IslandCoordinator.shared.expanded = true
-            resize(expanded: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                IslandCoordinator.shared.set(true)
+            }
         }
+    }
+
+    // MARK: - Hover
+
+    /// Where the pill sits once collapsed. Kept apart from `panel.frame` because the
+    /// frame is mid-animation for 0.22s after every collapse, and during the shrink it
+    /// still covers the spot the pointer is parked on (the chevron's old position).
+    private var collapsedRect: NSRect = .zero
+    private var hoverPoll: Timer?
+    private var hoverCooldownUntil: Date = .distantPast
+    private var hoverWasInside = false
+    private var lastPoint: NSPoint = .zero
+    private var lastPointAt: Date = .distantPast
+    private var settledSince: Date?
+
+    /// Pointer speed at or below which a hover counts as deliberate. A cursor crossing
+    /// the island on its way somewhere else is doing 1000+ pt/s; one the user meant to
+    /// put there has come to rest.
+    private static let restingSpeed: CGFloat = 420
+    /// Only a floor: a resting pointer is already the signal, this just keeps a single
+    /// lucky sample from opening the panel.
+    private static let settleDwell: TimeInterval = 0.05
+    private let hoverCooldown: TimeInterval = 0.35
+
+    /// Opens the island by polling the pointer instead of listening to SwiftUI's
+    /// `.onHover`.
+    ///
+    /// `.onHover` is backed by an NSTrackingArea that AppKit does not re-evaluate when
+    /// the window is resized under a stationary pointer. After a collapse the tracking
+    /// state stayed "inside" although the window had shrunk away from the cursor, so the
+    /// next real entry produced no event at all and only a later exit reset it — one
+    /// hover silently ignored, the one after it fine. Polling `NSEvent.mouseLocation`
+    /// against the pill rect has no state to go stale, and works the same whether the
+    /// app is frontmost or not.
+    private func startHoverTracking() {
+        // 60 Hz: a 50 Hz timer quantised the old dwell into a visible pause, and the
+        // cost of a rect test 60 times a second is nothing.
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            self?.pollHover()
+        }
+        // .common so the poll keeps running while a menu or a drag tracks the mouse.
+        RunLoop.main.add(timer, forMode: .common)
+        hoverPoll = timer
+    }
+
+    private func pollHover() {
+        // Sample first, unconditionally: a pointer position left over from before the
+        // panel opened would otherwise read as a huge speed on the first sample after.
+        let now = Date()
+        let point = NSEvent.mouseLocation
+        let dt = now.timeIntervalSince(lastPointAt)
+        let speed = dt > 0
+            ? hypot(point.x - lastPoint.x, point.y - lastPoint.y) / CGFloat(dt)
+            : 0
+        lastPoint = point
+        lastPointAt = now
+
+        guard !IslandCoordinator.shared.expanded, collapsedRect != .zero else {
+            settledSince = nil
+            return
+        }
+        // 2pt of grace: the pill is only as tall as the menu bar, and a hand is not
+        // pixel-accurate at the top edge of the screen.
+        let inside = collapsedRect.insetBy(dx: -2, dy: -2).contains(point)
+
+        if inside != hoverWasInside {
+            hoverWasInside = inside
+        }
+
+        guard inside, now >= hoverCooldownUntil, speed <= Self.restingSpeed else {
+            settledSince = nil
+            return
+        }
+        guard let since = settledSince else {
+            settledSince = now
+            return
+        }
+        if now.timeIntervalSince(since) >= Self.settleDwell {
+            settledSince = nil
+            IslandCoordinator.shared.set(true)
+        }
+    }
+
+    // MARK: - Window motion
+
+    private var springLink: Timer?
+    private var springLast: CFTimeInterval = 0
+    private var springTarget: NSRect = .zero
+    /// Position and velocity of x, y, width, height. Kept per component rather than as
+    /// a single 0…1 progress so the spring can be re-targeted mid-flight without the
+    /// frame jumping: a new destination only changes where the mass is pulled.
+    private var springPos: [CGFloat] = [0, 0, 0, 0]
+    private var springVel: [CGFloat] = [0, 0, 0, 0]
+    private var springOmega: CGFloat = 0
+    private var springZeta: CGFloat = 1
+
+    /// Drives the panel's frame along a real damped spring, integrated one display
+    /// refresh at a time.
+    ///
+    /// `NSAnimationContext` only takes a bezier, and a bezier short enough to feel
+    /// responsive covers 70% of the distance in the first 100 ms — that is the "pops
+    /// out" read. A spring keeps the surface's mass: it accelerates out of the notch,
+    /// carries speed through the middle and settles into the bottom edge. Integrating
+    /// it ourselves (instead of sampling a closed-form curve) also means an interrupted
+    /// animation keeps its velocity instead of restarting from a standstill.
+    private func animateWindow(to target: NSRect, expanded: Bool) {
+        guard let panel else { return }
+
+        // The curve follows the direction of travel we are heading in now, so a close
+        // that turns back into an open mid-flight gets the opening spring.
+        //
+        // Closing used to run at 0.28s against the open's 0.40s, which read as the panel
+        // being yanked away rather than put back: at critical damping it settles ~40%
+        // sooner than the opening spring does at ζ 0.86. 0.36 keeps the close a touch
+        // more decisive than the open without the mismatch.
+        springOmega = CGFloat(2 * Double.pi / (expanded ? 0.40 : 0.36))
+        springZeta = expanded ? 0.86 : 1.0
+
+        if springLink != nil {
+            // Re-target in place. Tasks scanning in right after launch change the final
+            // height, and the pointer can close the panel mid-open; restarting the
+            // spring from the current frame would drop its velocity and show as a hitch.
+            springTarget = target
+            return
+        }
+
+        let from = panel.frame
+        // Nothing to animate: already sized to this value (e.g. a re-fit to the same height).
+        if abs(target.height - from.height) < 0.5,
+           abs(target.width - from.width) < 0.5,
+           abs(target.origin.y - from.origin.y) < 0.5 {
+            panel.setFrame(snappedToGrid(target), display: true)
+            hosting?.layoutSubtreeIfNeeded()
+            return
+        }
+
+        springPos = [from.origin.x, from.origin.y, from.width, from.height]
+        springVel = [0, 0, 0, 0]
+        springTarget = target
+        springLast = CACurrentMediaTime()
+
+        // A CADisplayLink is tied to the app's own rendering and stops firing while the
+        // app is in the background — which is exactly where this panel spends its life.
+        // A timer with the clock read inside each tick works in every state.
+        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
+            self?.stepSpring()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        springLink = timer
+    }
+
+    private func stepSpring() {
+        guard let panel, let link = springLink else { return }
+        let now = CACurrentMediaTime()
+        // If the main thread was busy (a scan landing, the panel's own first layout) the
+        // next tick can be late. Advancing the spring by the whole gap would teleport it
+        // — precisely the jump that makes an animation read as "pops out". Capping the
+        // step at one 30 Hz frame turns a stall into a barely noticeable slow-down
+        // instead of a skip.
+        let advance = min(max(now - springLast, 0), 1.0 / 30.0)
+        springLast = now
+
+        // Sub-step so the integration stays accurate regardless of tick spacing.
+        var remaining = advance
+        while remaining > 0 {
+            let h = CGFloat(min(remaining, 1.0 / 120.0))
+            integrate(h)
+            remaining -= Double(h)
+        }
+
+        if settled() {
+            panel.setFrame(snappedToGrid(springTarget), display: true)
+            hosting?.layoutSubtreeIfNeeded()
+            link.invalidate()
+            springLink = nil
+            return
+        }
+
+        var f = NSRect.zero
+        f.origin.x = springPos[0]
+        f.origin.y = springPos[1]
+        f.size.width = springPos[2]
+        f.size.height = springPos[3]
+        panel.setFrame(snappedToGrid(f), display: true)
+        // SwiftUI lays the hosted content out one display tick behind the window: right
+        // after `setFrame(display:)` the hosting view still reports `needsLayout`. Left
+        // alone, the glass is painted at the previous frame's size while the window is
+        // already at the new one. Forcing the pass keeps the two in step within the tick.
+        hosting?.layoutSubtreeIfNeeded()
+    }
+
+    /// Snaps a spring frame onto whole points with its top edge pinned.
+    ///
+    /// The spring hands back fractional x/y/w/h. The WindowServer rounds a window's
+    /// origin and size separately, so a fractional height can put the top edge up to a
+    /// pixel short of the screen's top — a hairline of wallpaper along the menu bar that
+    /// only exists while the panel is animating and never at rest, because the settled
+    /// frame is already integral. Rounding the size first and deriving y from the pinned
+    /// top makes the top edge exact on every tick; the cost is at most half a point of
+    /// width/height per frame, far below what the eye can track.
+    private func snappedToGrid(_ f: NSRect) -> NSRect {
+        var r = f
+        r.size.width = f.width.rounded()
+        r.size.height = f.height.rounded()
+        r.origin.y = ScreenMetrics.topEdge() - r.size.height
+        let midX = NSScreen.main?.frame.midX ?? (f.origin.x + f.width / 2)
+        r.origin.x = midX - r.size.width / 2
+        return r
+    }
+
+    /// Semi-implicit Euler on `x'' = -ω²(x - target) - 2ζω·x'`, per frame component.
+    private func integrate(_ dt: CGFloat) {
+        let k = springOmega * springOmega
+        let c = 2 * springZeta * springOmega
+        let target = [springTarget.origin.x, springTarget.origin.y,
+                      springTarget.width, springTarget.height]
+        for i in 0..<4 {
+            let accel = -k * (springPos[i] - target[i]) - c * springVel[i]
+            springVel[i] += accel * dt
+            springPos[i] += springVel[i] * dt
+        }
+    }
+
+    private func settled() -> Bool {
+        let target = [springTarget.origin.x, springTarget.origin.y,
+                      springTarget.width, springTarget.height]
+        for i in 0..<4 {
+            if abs(springPos[i] - target[i]) > 0.4 { return false }
+            if abs(springVel[i]) > 6 { return false }
+        }
+        return true
     }
 
     private func position(expanded: Bool, animated: Bool) {
         guard let panel, let screen = NSScreen.main else { return }
-        var size = expanded
+        let size = expanded
             ? NSSize(width: expandedSize.width,
                      height: min(expandedSize.height, IslandCoordinator.shared.expandedHeight()))
             : collapsedSize
@@ -157,20 +392,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         frame.size = size
 
         if animated {
-            // Short and eased: the panel is the only thing animating (SwiftUI just
-            // fades its content), so 0.22s reads as instant without snapping.
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.22
-                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1.0)
-                ctx.allowsImplicitAnimation = true
-                panel.animator().setFrame(frame, display: true)
-            }
+            animateWindow(to: frame, expanded: expanded)
         } else {
+            springLink?.invalidate()
+            springLink = nil
             panel.setFrame(frame, display: true)
         }
+        if !expanded { collapsedRect = frame }
+        lastAppliedHeight = size.height
     }
 
     private func resize(expanded: Bool) {
+        // After a collapse, ignore the pointer for the length of the shrink: the pill
+        // is still sliding away from under the cursor, and the user got there on
+        // purpose to close the panel, not to reopen it.
+        if !expanded { hoverCooldownUntil = Date().addingTimeInterval(hoverCooldown) }
         position(expanded: expanded, animated: true)
     }
 
