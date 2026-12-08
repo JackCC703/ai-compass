@@ -159,9 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// lucky sample from opening the panel.
     private static let settleDwell: TimeInterval = 0.05
     /// How long the pointer has to stay away before the panel folds back into the notch.
-    /// Short enough to feel automatic, long enough to survive a hand crossing the corner
-    /// on its way to the menu bar.
-    private static let leaveDwell: TimeInterval = 0.4
+    /// Just enough to absorb a sample or two: at 0.4s the fold felt like a lag after the
+    /// pointer had already gone, and the panel is one gesture away from reopening anyway.
+    private static let leaveDwell: TimeInterval = 0.15
     private let hoverCooldown: TimeInterval = 0.35
 
     /// Opens the island by polling the pointer instead of listening to SwiftUI's
