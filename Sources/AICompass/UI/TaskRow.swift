@@ -8,7 +8,6 @@ struct TaskRow: View {
     var dimmed: Bool = false
 
     @State private var hover = false
-    @ObservedObject private var state = StateStore.shared
 
     var body: some View {
         HStack(spacing: 9) {
@@ -49,22 +48,8 @@ struct TaskRow: View {
             Spacer(minLength: 4)
 
             if hover {
-                HStack(spacing: 2) {
-                    Menu {
-                        Button("隐藏此项") { state.hide(task.id) }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(T.secondary)
-                            .frame(width: 18, height: 18)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .frame(width: 20)
-
-                    IconButton(symbol: "arrow.up.forward.app", help: "打开会话", tint: T.secondary) {
-                        onJump()
-                    }
+                IconButton(symbol: "arrow.up.forward.app", help: "打开会话", tint: T.secondary) {
+                    onJump()
                 }
                 .transition(.opacity)
             } else {
