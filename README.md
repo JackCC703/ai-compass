@@ -11,6 +11,7 @@ macOS 顶部悬浮的「灵动岛」式 AI 工作管理面板：统一收拢 Cla
 ```bash
 ./build.sh --run          # 构建 build/AI Compass.app 并启动
 ./build.sh               # 只构建
+./Tools/checks.sh        # Codex 状态判定自检（本机只有 CLT，跑不了 swift test）
 ```
 
 首次启动会请求通知权限；窗口标题类数据（见下文「降级接入」）需要系统设置里给 AI Compass 开「屏幕录制」，否则只能拿到应用名而拿不到标题。
@@ -28,7 +29,7 @@ macOS 顶部悬浮的「灵动岛」式 AI 工作管理面板：统一收拢 Cla
 | 应用 | 数据来源 | 状态粒度 | 跳转 | 结论 |
 |---|---|---|---|---|
 | Claude Code（桌面端） | `~/.claude/sessions/<pid>.json` + `~/.claude/projects/**/*.jsonl` 增量读尾部 | 会话级：运行中 / 等待确认 / 已完成 / 异常 | `claude://code/continue?session=local_<id>`，已实测打开对应会话 | 深度接入 |
-| Codex | `~/.codex/state_5.sqlite` 的 `threads` 表 + `rollout_path` JSONL 尾部 | 轮次级：从 `task_started` / `task_complete`、最后一条工具调用、报错文本推断 | `codex://threads/<id>` 唤起 ChatGPT 的 Codex 面板；**是否精确选中该 thread 随版本而异，未验证到稳定** | 深度接入（跳转部分降级） |
+| Codex | `~/.codex/state_5.sqlite` 的 `threads` 表 + `rollout_path` JSONL 尾部 | 轮次级：以最新的 `task_started` / `task_complete` 为界判断是否还在跑；收尾消息在向你提问 → 等待确认，报错 → 异常 | `codex://threads/<id>` 唤起 ChatGPT 的 Codex 面板；**是否精确选中该 thread 随版本而异，未验证到稳定** | 深度接入（跳转部分降级） |
 | ChatGPT 桌面端 | 无本地会话库；`CGWindowListCopyWindowInfo` 读窗口标题 | 窗口级：前台 / 非前台 | 激活应用 | 降级接入 |
 | Gemini 桌面端 | 同上 | 窗口级 | 激活应用 | 降级接入 |
 

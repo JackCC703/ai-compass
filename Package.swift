@@ -15,6 +15,6 @@ let package = Package(
                 .linkedFramework("SwiftUI"),
                 .linkedFramework("UserNotifications"),
             ]
-        )
+        ),
     ]
 )

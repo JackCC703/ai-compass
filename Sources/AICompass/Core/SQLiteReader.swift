@@ -41,22 +41,3 @@ final class SQLiteReader {
         sqlite3_column_int64(stmt, col)
     }
 }
-
-/// JSON-lines reader that avoids loading whole files into memory.
-enum JSONLines {
-    /// Reads up to `maxLines` lines (from the end when `tail` is true).
-    static func read(path: String, tail: Int? = nil) -> [Data] {
-        guard let fh = FileHandle(forReadingAtPath: path) else { return [] }
-        defer { try? fh.close() }
-
-        let size = (try? fh.seekToEnd()) ?? 0
-        let window: UInt64 = tail.map { UInt64($0) * 2048 } ?? 0
-        let start = window > 0 && size > window ? size - window : 0
-        try? fh.seek(toOffset: start)
-        guard let data = try? fh.readToEnd() else { return [] }
-
-        var lines = data.split(separator: 0x0A, omittingEmptySubsequences: true)
-        if let tail, lines.count > tail { lines = Array(lines.suffix(tail)) }
-        return lines.map { Data($0) }
-    }
-}

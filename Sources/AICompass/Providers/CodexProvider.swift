@@ -63,20 +63,24 @@ final class CodexProvider: TaskProvider {
             var detail: String?
             var startedAt = r.updated
             var lastActivity = r.updated
-            var messageCount = 0
 
             if analyseRollout, !r.rollout.isEmpty {
-                let roll = RolloutSummary(path: r.rollout)
+                let roll = RolloutSummary(path: r.rollout, stallAfter: 6 * 3600)
                 if roll.lastEventAt > lastActivity { lastActivity = roll.lastEventAt }
                 startedAt = roll.lastTurnStart ?? r.updated
-                messageCount = roll.messageCount
 
+                // Precedence: still working > hard failure > blocked on the user > done.
+                // A finished turn is not the same thing as a finished *task*: Codex ends
+                // every turn, including the ones that stop and ask the user something.
                 if roll.turnOpen {
                     status = .running
                     detail = roll.lastActionDescription ?? "Codex 正在执行"
                 } else if let err = roll.lastError {
                     status = .failed
                     detail = err
+                } else if roll.awaitingUser {
+                    status = .needsInput
+                    detail = roll.lastAgentMessage.map { String($0.prefix(120)) } ?? "等待你的回复"
                 } else {
                     status = .completed
                     detail = roll.lastAgentMessage.map { String($0.prefix(120)) }
@@ -98,7 +102,7 @@ final class CodexProvider: TaskProvider {
                 lastActivity: lastActivity,
                 startedAt: startedAt,
                 jumpURL: URL(string: "codex://threads/\(r.id)"),
-                isAlive: status == .running,
+                isAlive: status == .running || status == .needsInput,
                 model: r.model,
                 tokens: r.tokens > 0 ? r.tokens : nil
             ))
@@ -137,101 +141,5 @@ final class CodexProvider: TaskProvider {
         s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         if s.count > 70 { s = String(s.prefix(70)) + "…" }
         return s.trimmingCharacters(in: .whitespaces)
-    }
-}
-
-// MARK: - Rollout tail analysis
-
-/// Parses the tail of a Codex rollout file to determine turn state.
-private struct RolloutSummary {
-    var turnOpen: Bool = false
-    var lastTurnStart: Date?
-    var lastEventAt: Date = .distantPast
-    var lastError: String?
-    var lastAgentMessage: String?
-    var lastActionDescription: String?
-    var messageCount: Int = 0
-
-    init(path: String) {
-        let lines = JSONLines.read(path: path, tail: 200)
-        guard !lines.isEmpty else { return }
-
-        var sawStartAfterComplete = false
-
-        for data in lines {
-            guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            if let ts = obj["timestamp"] as? String,
-               let d = ISO8601DateFormatter().date(from: ts) {
-                lastEventAt = max(lastEventAt, d)
-            }
-            guard let type = obj["type"] as? String,
-                  let payload = obj["payload"] as? [String: Any],
-                  let ptype = payload["type"] as? String else { continue }
-
-            switch ptype {
-            case "task_started":
-                turnOpen = true
-                sawStartAfterComplete = true
-                lastTurnStart = lastEventAt
-                lastError = nil
-                lastActionDescription = "Codex 正在处理"
-            case "task_complete":
-                turnOpen = false
-                sawStartAfterComplete = false
-                if let msg = payload["last_agent_message"] as? String, !msg.isEmpty {
-                    lastAgentMessage = msg
-                }
-                lastActionDescription = nil
-                // A completed turn that carries an apologetic/failure message is a soft error.
-                if let msg = lastAgentMessage, Self.looksLikeFailure(msg) {
-                    lastError = String(msg.prefix(120))
-                }
-            default:
-                if turnOpen { updateAction(from: payload, ptype: ptype) }
-            }
-        }
-
-        // Defensive: if the file ends right after a start with no further events, the
-        // process likely died. Treat as completed rather than a stuck spinner.
-        _ = sawStartAfterComplete
-        if turnOpen, lastEventAt != .distantPast, Date().timeIntervalSince(lastEventAt) > 3600 {
-            turnOpen = false
-            lastError = "会话中断（长时间无输出）"
-        }
-    }
-
-    private mutating func updateAction(from payload: [String: Any], ptype: String) {
-        if ptype != "item_completed" { return }
-        guard let item = payload["item"] as? [String: Any],
-              let itype = item["type"] as? String else { return }
-        switch itype {
-        case "UserMessage":
-            messageCount += 1
-        case "CommandExecution":
-            if let cmd = item["command"] as? [String], let last = cmd.last {
-                lastActionDescription = "执行 \(String(last.prefix(50)))"
-            }
-        case "FileChange":
-            lastActionDescription = "修改文件"
-        case "McpToolCall":
-            if let title = item["arguments"] as? [String: Any], let t = title["title"] as? String {
-                lastActionDescription = t
-            } else {
-                lastActionDescription = "调用工具"
-            }
-        case "Extension":
-            if let kind = item["kind"] as? String {
-                lastActionDescription = kind == "web.search" ? "联网搜索" : kind
-            }
-        default:
-            break
-        }
-    }
-
-    private static func looksLikeFailure(_ msg: String) -> Bool {
-        let needles = ["无法", "失败", "错误", "超时", "没能", "couldn't", "failed", "error",
-                       "not able to", "I cannot", "无法确认", "请检查"]
-        let head = String(msg.prefix(160))
-        return needles.contains { head.localizedCaseInsensitiveContains($0) }
     }
 }
