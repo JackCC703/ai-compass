@@ -1,23 +1,23 @@
 <p align="center">
-	<img width="150" height="150" src="assets/icon.png" alt="AI Compass logo">
+	<img width="100" height="100" src="assets/icon.png" alt="AI Compass logo">
 </p>
 
 <h1 align="center">AI Compass</h1>
 
 <p align="center">
-	把 Claude Code、Codex、ChatGPT、Gemini 的会话收进刘海里的一块常驻面板。原生、零依赖、数据不出本机。
+	Every AI agent you left running, in one panel under the notch.
 </p>
 
 <p align="center">
-	<a href="#运行">运行</a>
+	<a href="#run">Run</a>
 	 |
-	<a href="#接入能力">接入能力</a>
+	<a href="#integrations">Integrations</a>
 	 |
-	<a href="#交互">交互</a>
+	<a href="#interaction">Interaction</a>
 	 |
-	<a href="#架构">架构</a>
+	<a href="#architecture">Architecture</a>
 	 |
-	<a href="#已知限制">已知限制</a>
+	<a href="README.zh-CN.md">中文</a>
 </p>
 
 <p align="center">
@@ -27,52 +27,56 @@
 	<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
 </p>
 
-<img src="assets/preview-expanded.png" alt="AI Compass 展开态：按状态分组的任务列表">
+<img src="assets/demo.gif" alt="AI Compass: eight tools collapse into one island, statuses go live, a click approves a task">
 
-同时开着 Claude Code、Codex、ChatGPT 和 Gemini 的时候，最难回答的问题不是「哪个还没跑完」，而是「它到底跑完了没有」。AI Compass 把本机所有 AI 会话收进屏幕顶部一块跟着刘海走的面板：谁在跑、谁在等你确认、谁刚刚失败、谁早就完成，一眼扫过去就有答案，点一下直接回到原会话。
+<p align="center">
+	<a href="https://github.com/JackCC703/ai-compass/releases/download/v0.1.0/ai-compass-26s.mp4">▶ Watch the 26-second film with sound</a>
+</p>
 
-它不做代理、不做转发、不碰任何模型 API。读的全是本机已有的会话文件、SQLite 和窗口标题，算完之后只留在这台机器上。
+With Claude Code, Codex, ChatGPT and Gemini open at once, the hard question isn't *which one is still running* — it's *did it finish*. AI Compass collects every local AI session into a panel that lives in the notch: what's running, what's waiting on you, what just failed, what finished ten minutes ago. One glance, then one click back to the session.
 
-## 为什么是 AI Compass
+No proxy, no relay, no model API. It reads the session files, SQLite databases and window titles already on your Mac, and the result never leaves the machine.
 
-- **常驻，但不打扰。** 折叠态是刘海向两侧各延伸 32pt 的一条纯黑，不压浏览器标签栏，不抢焦点，全屏下也在。
-- **真实状态，不是窗口猜测。** Claude Code 和 Codex 走深度接入，读会话文件与 rollout 尾部，能分清「正在跑」「在等你确认」「报错了」「跑完了」。
-- **点一下就回去。** Claude 投递 `claude://code/continue?session=…` 并主动激活应用，Codex 走 `codex://threads/…`，不让你自己回去翻窗口。
-- **原生无依赖。** AppKit + SwiftUI，SPM 构建，ad-hoc 签名即可运行，没有 Electron，没有 WebView，没有第三方包。
-- **数据不出本机。** 全部信息在本地解析；隐藏的任务只会写进 Application Support 的一个小状态文件。
-- **界面上不撒谎。** 只能拿到窗口标题的那两个应用，任务行会带一个角标，明确表示「精度只到窗口级」。
+## Why AI Compass
 
-## 接入能力
+- **Always there, never in the way.** Collapsed, it is the notch plus 32 pt of black on either side — it doesn't cover browser tabs, doesn't steal focus, and stays visible in full-screen spaces.
+- **Real state, not window guessing.** Claude Code and Codex are deeply integrated: session files and rollout tails tell running, waiting-for-input, failed and done apart.
+- **One click back.** Claude gets `claude://code/continue?session=…` and an explicit app activation; Codex gets `codex://threads/…`. You don't go hunting for the window yourself.
+- **Native and dependency-free.** AppKit + SwiftUI, built with SPM, runs with an ad-hoc signature. No Electron, no WebView, no third-party packages.
+- **Local by design.** Everything is parsed on-device; hidden tasks are the only thing written to disk, in a small file under Application Support.
+- **Honest about precision.** The two apps that only expose a window title carry a badge on their rows saying so.
 
-| 应用 | 数据来源 | 状态粒度 | 跳转 | 结论 |
+## Integrations
+
+| App | Source | Granularity | Jump | Status |
 |---|---|---|---|---|
-| Claude Code（桌面端） | `~/.claude/sessions/<pid>.json` + `~/.claude/projects/**/*.jsonl` 增量读尾部 | 会话级：运行中 / 等待确认 / 已完成 / 异常 | `claude://code/continue?session=local_<id>`，实测打开对应会话 | 深度接入 |
-| Codex | `~/.codex/state_5.sqlite` 的 `threads` 表 + `rollout_path` JSONL 尾部 | 轮次级：以最新 `task_started` / `task_complete` 为界；收尾消息在提问 → 等待确认，报错 → 异常 | `codex://threads/<id>` 唤起 Codex 面板，是否精确选中该 thread 随版本而异 | 深度接入（跳转降级） |
-| ChatGPT 桌面端 | 无本地会话库；`CGWindowListCopyWindowInfo` 读窗口标题 | 窗口级：前台 / 非前台 | 激活应用 | 降级接入 |
-| Gemini 桌面端 | 同上 | 窗口级 | 激活应用 | 降级接入 |
+| Claude Code (desktop) | `~/.claude/sessions/<pid>.json` + incremental tail of `~/.claude/projects/**/*.jsonl` | Session: running / needs input / done / failed | `claude://code/continue?session=local_<id>`, verified to open the session | Deep |
+| Codex | `~/.codex/state_5.sqlite` `threads` table + tail of the `rollout_path` JSONL | Turn: bracketed by the latest `task_started` / `task_complete`; a trailing question means needs input, an error means failed | `codex://threads/<id>` raises the Codex panel; whether it selects that exact thread varies by version | Deep (jump degraded) |
+| ChatGPT desktop | No local session store; `CGWindowListCopyWindowInfo` reads the window title | Window: frontmost / background | Activate the app | Degraded |
+| Gemini desktop | Same | Window | Activate the app | Degraded |
 
-调研期间撞到的几个硬事实，记下来省得下次重新踩：
+Facts worth writing down from the research, so nobody has to rediscover them:
 
-- **ChatGPT 桌面端与 Codex 共用 bundle id `com.openai.codex`**，`codex:` scheme 也注册在 ChatGPT.app 里。按 `com.openai.chat` 去找会一无所获。
-- **`claude://` 同时被 Claude 聊天端和 Claude Code 的 Electron 副本注册**，只有 Code 端处理 `claude://code/...`。
-- **Electron 应用收到 deep link 后不会自己激活窗口**（Claude、ChatGPT 都一样），所以跳转必须「投递 URL + 主动 activate bundle」，否则点任务看起来毫无反应。
-- Gemini 桌面端没有可读的会话存储，窗口标题是唯一线索。
+- **ChatGPT desktop and Codex share the bundle id `com.openai.codex`**, and the `codex:` scheme is registered inside ChatGPT.app. Looking for `com.openai.chat` finds nothing.
+- **`claude://` is claimed by both the Claude chat app and Claude Code's Electron copy**; only the Code app handles `claude://code/...`.
+- **Electron apps do not raise their own window when they receive a deep link** (Claude and ChatGPT alike), so a jump has to deliver the URL *and* activate the bundle — otherwise clicking a task looks like it did nothing.
+- Gemini desktop has no readable session store; the window title is the only signal.
 
-## 交互
+## Interaction
 
-| 状态 | 行为 |
+| State | Behaviour |
 | --- | --- |
-| 折叠 | 刘海 + 两侧各 32pt 肩部，肩部上是按优先级着色的状态点和数字（异常 / 待确认 / 运行中 取一个） |
-| 悬停 | 停留 0.12s 展开，只够挡掉「扫过顶部」的误触；窗口 frame 用 0.22s 缓动做唯一的运动 |
-| 展开 | 从屏幕物理顶边向下生长，看起来是刘海「变宽」；头部拆进左右两肩，中间 179pt 留给摄像头 |
-| 点击任务 | 投递深链并激活对应应用；右键可隐藏，设置里一键恢复 |
-| 状态变化 | running → completed / needsInput / failed 时发通知，60 秒内同一任务不重复 |
+| Collapsed | Notch plus a 32 pt shoulder on each side; the shoulders carry a priority-coloured status dot and count (failed / needs input / running — one of the three) |
+| Hover | Expands after 0.12 s, enough to reject a cursor just skimming the top; the window frame moves once, on a 0.22 s ease |
+| Expanded | Grows down from the physical top edge, so it reads as the notch getting wider; the header splits into the two shoulders and leaves the middle 179 pt to the camera |
+| Click a task | Delivers the deep link and activates the app; right-click hides, Settings restores in one click |
+| Status change | Notifies on running → done / needs input / failed, deduplicated per task for 60 s |
 
-没有刘海的显示器会自动回退为贴 `visibleFrame` 上沿的悬浮面板。
+On a display without a notch it falls back to a floating panel pinned to the top of `visibleFrame`.
 
-## 运行
+## Run
 
-需要 macOS 14+ 和 Xcode Command Line Tools。
+Requires macOS 14+ and the Xcode Command Line Tools.
 
 ```bash
 git clone https://github.com/JackCC703/ai-compass.git
@@ -80,58 +84,58 @@ cd ai-compass
 ./build.sh --run
 ```
 
-| 命令 | 作用 |
+| Command | Purpose |
 | --- | --- |
-| `./build.sh` | 构建，产出 `build/AI Compass.app` |
-| `./build.sh --release` | Release 构建 |
-| `./build.sh --run` | 构建并启动（会先杀掉旧进程） |
-| `./Tools/checks.sh` | Codex 状态判定自检 |
+| `./build.sh` | Build to `build/AI Compass.app` |
+| `./build.sh --release` | Release build |
+| `./build.sh --run` | Build, kill the old process and launch |
+| `./Tools/checks.sh` | Self-check for Codex status detection |
 
-调试入口：
+Debug entry points:
 
-| 参数 | 作用 |
+| Flag | Purpose |
 | --- | --- |
-| `--probe` | 打印各源扫到的任务，不开窗 |
-| `--expanded` | 直接以展开态启动 |
-| `--jump <id片段>` | 走一遍真实跳转流程 |
+| `--probe` | Print what each source found, without a window |
+| `--expanded` | Start expanded |
+| `--jump <id fragment>` | Drive the real jump path once |
 
-首次启动会请求通知权限。ChatGPT / Gemini 的窗口标题需要「屏幕录制」权限；没授予也不报错，只是少列这几个任务。
+The first launch asks for notification permission. ChatGPT / Gemini window titles need Screen Recording; without it nothing breaks, those rows are simply absent.
 
-## 架构
+## Architecture
 
-| 路径 | 内容 |
+| Path | What lives there |
 | --- | --- |
-| `Sources/AICompass/App.swift` | `NSApplicationDelegate`：面板、状态栏菜单、`--jump` 调试入口 |
-| `Sources/AICompass/Probe.swift` | `--probe` 无头诊断 |
+| `Sources/AICompass/App.swift` | `NSApplicationDelegate`: panel, menu bar item, the `--jump` debug entry |
+| `Sources/AICompass/Probe.swift` | Headless `--probe` diagnostics |
 | `Core/Models.swift` | `AIProvider` / `TaskStatus` / `AITask` / `Project` |
-| `Core/TaskStore.swift` | 扫描循环、状态迁移 → 通知 |
-| `Core/StateStore.swift` | 隐藏的任务，持久化到 Application Support |
-| `Core/IslandCoordinator.swift` | 展开状态 + 由行数推导面板高度 |
-| `Core/SQLiteReader.swift` | 只读 SQLite 封装 + JSONL 尾部读取 |
+| `Core/TaskStore.swift` | Scan loop, status transitions → notifications |
+| `Core/StateStore.swift` | Hidden tasks, persisted to Application Support |
+| `Core/IslandCoordinator.swift` | Expansion state, height derived from the row count |
+| `Core/SQLiteReader.swift` | Read-only SQLite wrapper and JSONL tail reading |
 | `Providers/` | `ClaudeProvider` / `CodexProvider` / `WindowProvider` |
-| `UI/` | 面板、折叠态、展开视图、任务行、设置、设计 token |
+| `UI/` | Panel, collapsed island, expanded view, task rows, settings, design tokens |
 
-状态来源有优先级：实时 session 文件（带 pid 存活校验）> 转录尾部 > rollout 尾部 > 窗口前台状态。
+Source priority: live session file (with a pid liveness check) > transcript tail > rollout tail > window foreground state.
 
-## 设计取舍
+## Design notes
 
-- **面板是 `NSPanel`，不是 `NSWindow`。** `.nonactivatingPanel` + `level = .statusBar` + `canJoinAllSpaces/fullScreenAuxiliary`，点开面板不抢当前 App 的焦点。
-- **窗口高度由行数推导，不靠 SwiftUI 自测。** 让 SwiftUI 上报理想尺寸会和 AppKit 抢约束，直接把进程打崩（`needs another Update Constraints in Window pass`）。
-- **`NSHostingView` 不当 `contentView`。** 中间垫一个普通 `NSView` 并设 `sizingOptions = []`，这是上面那个崩溃的根因修复。
-- **位置读刘海几何。** 用 `NSScreen.safeAreaInsets.top` 判有没有刘海，用 `auxiliaryTopLeftArea` / `auxiliaryTopRightArea` 量刘海宽度（本机实测 32pt / 179pt）；填充用不透光纯黑并关掉窗口阴影——半透明材质贴在物理不发光区旁边都会显灰。
-- **扫描在串行队列上跑，主线程只收结果。** `previousStatus` 做差集，只在真正迁移时发通知。
-- **悬停只让一个东西动。** 早先同时叠了 spring 缩放、窗口动画和一次延迟的高度校正，看起来就是「卡两下」。
+- **The panel is an `NSPanel`, not an `NSWindow`.** `.nonactivatingPanel` + `level = .statusBar` + `canJoinAllSpaces/fullScreenAuxiliary`, so opening it doesn't take focus from the front app.
+- **Height is derived from the row count, never measured by SwiftUI.** Letting SwiftUI report its ideal size fights AppKit's constraints and takes the process down with `needs another Update Constraints in Window pass`.
+- **`NSHostingView` is never the `contentView`.** A plain `NSView` sits in between, with `sizingOptions = []`; that is the fix for the crash above.
+- **Position comes from the notch geometry.** `NSScreen.safeAreaInsets.top` says whether there is a notch, `auxiliaryTopLeftArea` / `auxiliaryTopRightArea` measure it (32 pt / 179 pt on this machine). The fill is opaque black with window shadows off — any translucent material next to a physically unlit region reads as grey.
+- **Scanning runs on a serial queue; only results come back to the main thread.** `previousStatus` diffs, and notifications fire only on a real transition.
+- **Hover moves exactly one thing.** An earlier build stacked a spring scale, a window animation and a delayed height correction, and read as two stutters.
 
-## 已知限制
+## Known limitations
 
-- ChatGPT / Gemini 只能拿到窗口标题，状态是「在前台=运行中」，不是真实执行状态。
-- Codex 的 thread 级深链在当前版本会唤起 Codex 面板，但不保证选中具体对话。
-- 窗口标题需要屏幕录制权限；无权限时不报错，只是少列任务。
-- 只测过本机 macOS 版本，旧系统上的刘海几何与 API 行为未验证。
+- ChatGPT / Gemini only expose a window title; "frontmost" is treated as running, which is not real execution state.
+- Codex thread deep links raise the panel but do not reliably select the conversation.
+- Window titles require Screen Recording; without it nothing breaks, those rows are simply absent.
+- Only tested on this machine's macOS version; notch geometry and API behaviour on older systems is unverified.
 
-## 参与
+## Contributing
 
-Issue、PR、设计意见都欢迎。改动请保持两条底线：不引入第三方依赖，不把本机数据发到任何外部服务。
+Issues, pull requests and design notes are welcome. Two rules hold: no third-party dependencies, and no sending local data anywhere.
 
 ## License
 
