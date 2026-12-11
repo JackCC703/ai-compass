@@ -187,10 +187,12 @@ struct ProviderGlyph: View {
     var body: some View {
         Group {
             switch provider {
-            // Brand marks have no SF Symbol; these two read as the wrong product.
+            // Brand marks have no SF Symbol; a stand-in always reads as the wrong
+            // product. Codex is OpenAI's too, so it carries the same blossom — the
+            // accent colour is what tells the two rows apart.
             case .claudeCode:
                 ClaudeMark().fill(provider.accent)
-            case .chatGPT:
+            case .codex, .chatGPT:
                 OpenAIMark().fill(provider.accent)
             default:
                 Image(systemName: provider.glyph)
