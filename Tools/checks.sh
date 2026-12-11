@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the Codex turn-state checks.
+# Runs the log reader and Codex turn-state checks.
 #
 # Deliberately not `swift test`: this machine has only the Command Line Tools, which ship
 # neither XCTest nor swift-testing, so a test target cannot even compile. The logic under
@@ -12,6 +12,7 @@ mkdir -p .build
 
 swiftc -Onone -g -o "$OUT" \
   Sources/AICompass/Core/JSONLines.swift \
+  Sources/AICompass/Core/LogCache.swift \
   Sources/AICompass/Providers/RolloutState.swift \
   Tests/AICompassChecks/main.swift
 

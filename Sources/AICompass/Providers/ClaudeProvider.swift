@@ -16,16 +16,18 @@ final class ClaudeProvider: TaskProvider {
     let provider: AIProvider = .claudeCode
 
     private let fm = FileManager.default
+    private let transcriptsByRevision = LogCache<TranscriptMeta>()
     private var home: String { NSHomeDirectory() }
 
     func scan() -> [AITask] {
+        defer { transcriptsByRevision.finishScan() }
         var liveBySession: [String: ClaudeSessionRecord] = [:]
         for rec in readLiveSessions() where rec.kind == "interactive" {
             liveBySession[rec.sessionId] = rec
         }
 
         // Recent transcripts, most recently modified first.
-        var transcripts = readTranscriptIndex()
+        let transcripts = readTranscriptIndex()
         var tasks: [AITask] = []
         var seen: Set<String> = []
 
@@ -125,6 +127,10 @@ final class ClaudeProvider: TaskProvider {
     /// Reads the tail of a transcript and extracts the fields we display.
     /// The transcript is append-only JSONL, so only the tail matters for state.
     private func readTranscriptMeta(path: String) -> TranscriptMeta? {
+        transcriptsByRevision.read(path: path) { parseTranscript(path: path) }
+    }
+
+    private func parseTranscript(path: String) -> TranscriptMeta? {
         let lines = JSONLines.read(path: path, tail: 120)
         guard !lines.isEmpty else { return nil }
 

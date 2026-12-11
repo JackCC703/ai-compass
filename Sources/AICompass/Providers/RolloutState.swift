@@ -20,9 +20,19 @@ struct RolloutSummary {
     var awaitingUser: Bool = false
 
     init(path: String, stallAfter: TimeInterval? = nil, now: Date = Date()) {
-        let lines = Self.readUntilBoundary(path: path)
-        guard !lines.isEmpty else { return }
+        self = Self.read(path: path) ?? Self()
+        if let stallAfter { markStalled(after: stallAfter, now: now) }
+    }
 
+    private init() {}
+
+    static func read(path: String) -> Self? {
+        let lines = Self.readUntilBoundary(path: path)
+        guard !lines.isEmpty else { return nil }
+        return Self(lines: lines)
+    }
+
+    private init(lines: [Data]) {
         for data in lines {
             guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
             if let ts = obj["timestamp"] as? String, let d = Self.parse(ts) {
@@ -56,10 +66,11 @@ struct RolloutSummary {
                 if turnOpen { updateAction(from: payload, ptype: ptype) }
             }
         }
+    }
 
-        // An open turn with no event at all for `stallAfter` means the process is gone;
-        // calling that "still running" would leave a spinner in the island forever.
-        if turnOpen, let stallAfter, lastEventAt != .distantPast,
+    /// Apply to a copy each scan, since a turn can stall without a new log event.
+    mutating func markStalled(after stallAfter: TimeInterval, now: Date) {
+        if turnOpen, lastEventAt != .distantPast,
            now.timeIntervalSince(lastEventAt) > stallAfter {
             turnOpen = false
             lastError = "会话中断（长时间无输出）"

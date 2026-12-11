@@ -167,6 +167,54 @@ do {
     check("a file shorter than the request returns every line", read.count == 2)
 }
 
+do {
+    let path = write(["ignored", "first", "", "last"])
+    let text = { (lines: [Data]) in lines.map { String(decoding: $0, as: UTF8.self) } }
+    check("the byte limit skips a clipped line and retains later whole lines",
+          text(JSONLines.readLastLines(path: path, count: 4, maxBytes: 13)) == ["first", "last"])
+    let handle = try! FileHandle(forWritingTo: URL(fileURLWithPath: path))
+    try! handle.truncate(atOffset: try! handle.seekToEnd() - 1)
+    try! handle.close()
+    check("an unterminated final line is still returned",
+          text(JSONLines.read(path: path, tail: 2)) == ["first", "last"])
+}
+
+// MARK: - Cached log state
+
+print("log cache")
+do {
+    let path = write([started(0)])
+    let cache = LogCache<RolloutSummary>()
+    var parses = 0
+    func read() -> RolloutSummary? {
+        defer { cache.finishScan() }
+        return cache.read(path: path) {
+            parses += 1
+            return RolloutSummary.read(path: path)
+        }
+    }
+
+    check("the first scan reads the open turn", read()?.turnOpen == true && parses == 1)
+    var stalled = read()
+    stalled?.markStalled(after: 6 * 3600, now: base.addingTimeInterval(7 * 3600))
+    check("an unchanged cached turn can still time out",
+          stalled?.lastError != nil && stalled?.turnOpen == false && parses == 1)
+    check("a timeout does not mutate the cached log state", read()?.turnOpen == true && parses == 1)
+
+    let url = URL(fileURLWithPath: path)
+    let handle = try! FileHandle(forWritingTo: url)
+    _ = try! handle.seekToEnd()
+    try! handle.write(contentsOf: Data((complete(1, "已完成") + "\n").utf8))
+    try! handle.close()
+    check("the next scan detects an appended completion",
+          read()?.turnOpen == false && parses == 2)
+
+    try! (started(2) + "\n").write(to: url, atomically: true, encoding: .utf8)
+    check("replacing a log invalidates the cached result", read()?.turnOpen == true && parses == 3)
+    try! FileManager.default.removeItem(at: url)
+    check("deleting a log drops its cached result", read() == nil && parses == 4)
+}
+
 // MARK: - Summary
 
 try? FileManager.default.removeItem(at: dir)

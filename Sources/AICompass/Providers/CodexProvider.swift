@@ -12,9 +12,11 @@ import Foundation
 /// Deep link: `codex://threads/<threadId>` (verified in the app's URL handler).
 final class CodexProvider: TaskProvider {
     let provider: AIProvider = .codex
+    private let rollouts = LogCache<RolloutSummary>()
     private var home: String { NSHomeDirectory() }
 
     func scan() -> [AITask] {
+        defer { rollouts.finishScan() }
         let db = SQLiteReader(path: "\(home)/.codex/state_5.sqlite")
         guard db.isOpen else { return [] }
 
@@ -52,11 +54,12 @@ final class CodexProvider: TaskProvider {
             ))
         }
 
+        let now = Date()
         var tasks: [AITask] = []
         for r in rows {
             // A finished thread older than a day is not worth showing in the island,
             // but its project still matters — keep a small window.
-            let age = Date().timeIntervalSince(r.updated)
+            let age = now.timeIntervalSince(r.updated)
             let analyseRollout = age < 86_400 * 2
 
             var status: TaskStatus = .completed
@@ -64,8 +67,9 @@ final class CodexProvider: TaskProvider {
             var startedAt = r.updated
             var lastActivity = r.updated
 
-            if analyseRollout, !r.rollout.isEmpty {
-                let roll = RolloutSummary(path: r.rollout, stallAfter: 6 * 3600)
+            if analyseRollout, !r.rollout.isEmpty,
+               var roll = rollouts.read(path: r.rollout, load: { RolloutSummary.read(path: r.rollout) }) {
+                roll.markStalled(after: 6 * 3600, now: now)
                 if roll.lastEventAt > lastActivity { lastActivity = roll.lastEventAt }
                 startedAt = roll.lastTurnStart ?? r.updated
 
