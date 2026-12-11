@@ -27,7 +27,9 @@
 	<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
 </p>
 
-<img src="assets/demo.gif" alt="AI Compass: eight tools collapse into one island, statuses go live, a click approves a task">
+<p align="center">
+	<img src="assets/demo.gif" alt="AI Compass: eight tools collapse into one island, statuses go live, a click approves a task">
+</p>
 
 <p align="center">
 	<a href="https://github.com/JackCC703/ai-compass/releases/download/v0.1.0/ai-compass-26s.mp4">▶ Watch the 26-second film with sound</a>

@@ -27,7 +27,9 @@
 	<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
 </p>
 
-<img src="assets/demo.gif" alt="八个工具收进一个岛，状态实时亮起，一次点击批准任务">
+<p align="center">
+	<img src="assets/demo.gif" alt="八个工具收进一个岛，状态实时亮起，一次点击批准任务">
+</p>
 
 <p align="center">
 	<a href="https://github.com/JackCC703/ai-compass/releases/download/v0.1.0/ai-compass-26s.mp4">▶ 观看 26 秒带声音的片子</a>
