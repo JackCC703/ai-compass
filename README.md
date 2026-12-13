@@ -28,11 +28,13 @@
 </p>
 
 <p align="center">
-	<img src="assets/demo.gif" alt="AI Compass: eight tools collapse into one island, statuses go live, a click approves a task">
+	<a href="https://github.com/JackCC703/ai-compass/releases/download/v0.1.0/ai-compass-v2.mp4">
+		<img src="assets/demo.gif" alt="AI Compass shows Codex finishing its tests and takes you to the Claude Code session waiting for approval.">
+	</a>
 </p>
 
 <p align="center">
-	<a href="https://github.com/JackCC703/ai-compass/releases/download/v0.1.0/ai-compass-26s.mp4">▶ Watch the 26-second film with sound</a>
+	<a href="https://github.com/JackCC703/ai-compass/releases/download/v0.1.0/ai-compass-v2.mp4">▶ Watch the 25-second demo with sound</a>
 </p>
 
 With Claude Code, Codex, ChatGPT and Gemini open at once, the hard question isn't *which one is still running* — it's *did it finish*. AI Compass collects every local AI session into a panel that lives in the notch: what's running, what's waiting on you, what just failed, what finished ten minutes ago. One glance, then one click back to the session.

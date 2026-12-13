@@ -28,11 +28,13 @@
 </p>
 
 <p align="center">
-	<img src="assets/demo.gif" alt="八个工具收进一个岛，状态实时亮起，一次点击批准任务">
+	<a href="https://github.com/JackCC703/ai-compass/releases/download/v0.1.0/ai-compass-v2.mp4">
+		<img src="assets/demo.gif" alt="在 Mac 刘海面板查看 Codex 测试完成状态，点击跳回等待确认的 Claude Code 会话。">
+	</a>
 </p>
 
 <p align="center">
-	<a href="https://github.com/JackCC703/ai-compass/releases/download/v0.1.0/ai-compass-26s.mp4">▶ 观看 26 秒带声音的片子</a>
+	<a href="https://github.com/JackCC703/ai-compass/releases/download/v0.1.0/ai-compass-v2.mp4">▶ 观看 25 秒有声演示</a>
 </p>
 
 同时开着 Claude Code、Codex、ChatGPT 和 Gemini 的时候，最难回答的问题不是「哪个还在跑」，而是「它到底跑完了没有」。AI Compass 把本机所有 AI 会话收进屏幕顶部一块跟着刘海走的面板：谁在跑、谁在等你确认、谁刚刚失败、谁十分钟前就完成了，一眼扫过去就有答案，点一下直接回到原会话。
