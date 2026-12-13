@@ -134,6 +134,14 @@ do {
     check("a closing question mark counts even without keywords", summary.awaitingUser)
 }
 
+do {
+    let summary = RolloutSummary(path: write([
+        started(0),
+        complete(2, "做完了。\n\n- **突出产品特性** — 展示运行中、等待确认、任务完成的实时变化。\n- 演示任务尚未接入真实数据。\n\n建议打开声音观看。"),
+    ]), now: base.addingTimeInterval(10))
+    check("a summary that merely mentions 等待确认 is not waiting", !summary.awaitingUser)
+}
+
 // MARK: - Stalled sessions
 
 print("stalled sessions")

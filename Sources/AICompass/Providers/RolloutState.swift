@@ -146,15 +146,24 @@ struct RolloutSummary {
             if line.hasSuffix("?") || line.hasSuffix("？") { return true }
         }
 
+        // Only the closing lines can be a request. A summary that merely *mentions*
+        // "等待确认" while describing a feature must not read as a question.
+        let tail = plain.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .suffix(2)
+            .joined(separator: "\n")
+
+        // Phrases that address the user directly. Bare status words such as 待确认 / 尚未 /
+        // 还没 / 完成后 are left out: they show up in ordinary completion summaries.
         let needles = [
             "请回答", "请回复", "请告知", "请确认", "请你", "请先在",
-            "需要你", "等你", "等待你", "告诉我", "尚未", "还没",
-            "收到答复", "完成后", "待确认", "请你确认",
+            "需要你", "等你", "等待你", "告诉我", "收到答复", "请你确认",
             "please confirm", "please let me know", "let me know", "reply with",
             "waiting for your", "waiting on you", "need your", "do you want",
             "should i ", "tell me", "cannot proceed", "can't proceed",
         ]
-        let lower = plain.lowercased()
+        let lower = tail.lowercased()
         return needles.contains { lower.contains($0) }
     }
 
