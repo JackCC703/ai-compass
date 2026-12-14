@@ -147,11 +147,34 @@ do {
 print("stalled sessions")
 do {
     let path = write([started(0), command(1, index: 0, pad: 100)])
-    let fresh = RolloutSummary(path: path, stallAfter: 6 * 3600, now: base.addingTimeInterval(120))
+    let fresh = RolloutSummary(path: path, stallAfter: RolloutSummary.stallAfter,
+                               now: base.addingTimeInterval(120))
     check("an open turn with recent output stays running", fresh.turnOpen)
 
-    let stale = RolloutSummary(path: path, stallAfter: 6 * 3600, now: base.addingTimeInterval(7 * 3600))
-    check("an open turn silent for 7h is reported as interrupted", !stale.turnOpen && stale.lastError != nil)
+    let stale = RolloutSummary(path: path, stallAfter: RolloutSummary.stallAfter,
+                               now: base.addingTimeInterval(7 * 3600))
+    check("an open turn silent for 7h is reported as stopped", !stale.turnOpen && stale.stopped)
+    check("a stopped turn is not a failure", stale.lastError == nil)
+}
+
+do {
+    // The policy, not just the mechanism: a stopped Codex session leaves its turn open
+    // forever, so the cutoff has to be minutes. 5 minutes is the longest silence seen
+    // inside a live turn on this machine — the cutoff must clear it with headroom.
+    let path = write([started(0), command(1, index: 0, pad: 100)])
+    let quiet = RolloutSummary(path: path, stallAfter: RolloutSummary.stallAfter,
+                               now: base.addingTimeInterval(1 + 5 * 60))
+    check("a 5-minute silence inside a live turn is still running", quiet.turnOpen)
+
+    let barelyQuiet = RolloutSummary(path: path, stallAfter: RolloutSummary.stallAfter,
+                                     now: base.addingTimeInterval(1 + 9 * 60))
+    check("a 9-minute silence is still running", barelyQuiet.turnOpen)
+
+    let stopped = RolloutSummary(path: path, stallAfter: RolloutSummary.stallAfter,
+                                 now: base.addingTimeInterval(1 + 11 * 60))
+    check("11 silent minutes is reported as stopped, not failed",
+          !stopped.turnOpen && stopped.stopped && stopped.lastError == nil)
+    check("...and keeps where the turn stopped for the row", stopped.lastActionDescription != nil)
 }
 
 // MARK: - Tail reader
@@ -204,9 +227,9 @@ do {
 
     check("the first scan reads the open turn", read()?.turnOpen == true && parses == 1)
     var stalled = read()
-    stalled?.markStalled(after: 6 * 3600, now: base.addingTimeInterval(7 * 3600))
+    stalled?.markStalled(after: RolloutSummary.stallAfter, now: base.addingTimeInterval(1 + 11 * 60))
     check("an unchanged cached turn can still time out",
-          stalled?.lastError != nil && stalled?.turnOpen == false && parses == 1)
+          stalled?.stopped == true && stalled?.turnOpen == false && parses == 1)
     check("a timeout does not mutate the cached log state", read()?.turnOpen == true && parses == 1)
 
     let url = URL(fileURLWithPath: path)

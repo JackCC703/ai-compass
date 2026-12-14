@@ -18,6 +18,8 @@ struct RolloutSummary {
     var messageCount: Int = 0
     /// The turn ended by asking the user something — blocked, not finished.
     var awaitingUser: Bool = false
+    /// The turn never closed and went silent long enough to be assumed dead.
+    var stopped: Bool = false
 
     init(path: String, stallAfter: TimeInterval? = nil, now: Date = Date()) {
         self = Self.read(path: path) ?? Self()
@@ -68,12 +70,26 @@ struct RolloutSummary {
         }
     }
 
+    /// How long an open turn may go silent before it is assumed dead.
+    ///
+    /// A killed session never writes `task_complete`, so its turn stays open in the log
+    /// forever and the island keeps a green dot over work the user already stopped. The
+    /// cutoff has to be short enough to catch that and long enough not to fire on a live
+    /// turn: across the last 40 rollouts on this machine the longest gap *inside* an open
+    /// turn was 5 minutes, and Codex normally emits events every few seconds.
+    static let stallAfter: TimeInterval = 10 * 60
+
     /// Apply to a copy each scan, since a turn can stall without a new log event.
+    ///
+    /// The turn is closed, not failed. A session the user killed never writes
+    /// `task_complete`, and nothing went wrong — it simply stopped being written to. That
+    /// belongs with the finished work, not on the error shelf with real failures.
     mutating func markStalled(after stallAfter: TimeInterval, now: Date) {
         if turnOpen, lastEventAt != .distantPast,
            now.timeIntervalSince(lastEventAt) > stallAfter {
             turnOpen = false
-            lastError = "会话中断（长时间无输出）"
+            stopped = true
+            lastError = nil
         }
     }
 

@@ -69,7 +69,7 @@ final class CodexProvider: TaskProvider {
 
             if analyseRollout, !r.rollout.isEmpty,
                var roll = rollouts.read(path: r.rollout, load: { RolloutSummary.read(path: r.rollout) }) {
-                roll.markStalled(after: 6 * 3600, now: now)
+                roll.markStalled(after: RolloutSummary.stallAfter, now: now)
                 if roll.lastEventAt > lastActivity { lastActivity = roll.lastEventAt }
                 startedAt = roll.lastTurnStart ?? r.updated
 
@@ -79,6 +79,12 @@ final class CodexProvider: TaskProvider {
                 if roll.turnOpen {
                     status = .running
                     detail = roll.lastActionDescription ?? "Codex 正在执行"
+                } else if roll.stopped {
+                    // Killed mid-turn: no `task_complete`, but nothing is running either.
+                    // It settles next to the finished work, labelled with where it stopped.
+                    status = .completed
+                    detail = roll.lastActionDescription.map { "已停止，最后在做 \($0)" }
+                        ?? "已停止（长时间无输出）"
                 } else if let err = roll.lastError {
                     status = .failed
                     detail = err
